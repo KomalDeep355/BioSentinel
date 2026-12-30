@@ -27,3 +27,4 @@ class Verdict:
     signals: dict = field(default_factory=dict)
     blocked: bool = False
     quarantined_now: bool = False
+    detection_latency_ms: float = 0.0

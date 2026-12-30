@@ -17,7 +17,7 @@ DDL = [
         volatility DOUBLE)""",
     """CREATE TABLE IF NOT EXISTS detections (
         agent_id VARCHAR, step INTEGER, score DOUBLE, cusum DOUBLE, multiplier DOUBLE,
-        state VARCHAR, signals VARCHAR)""",
+        state VARCHAR, signals VARCHAR, detection_latency_ms DOUBLE)""",
     """CREATE TABLE IF NOT EXISTS quarantine_log (
         agent_id VARCHAR, step INTEGER, reason VARCHAR)""",
 ]
@@ -30,8 +30,12 @@ class Store:
     def __init__(self, path: str = ":memory:"):
         self._lock = threading.Lock()
         self.con = duckdb.connect(path)
+        self.con.execute("SET memory_limit = '384MB'")
         for stmt in DDL:
             self.con.execute(stmt)
+        self.con.execute(
+            "ALTER TABLE detections ADD COLUMN IF NOT EXISTS detection_latency_ms DOUBLE DEFAULT 0"
+        )
 
     def insert(self, table: str, row: dict) -> None:
         cols = ", ".join(row)
@@ -44,6 +48,13 @@ class Store:
             cur = self.con.execute(sql, list(params))
             cols = [d[0] for d in cur.description]
             return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+    def set_detection_latency(self, agent_id: str, step: int, latency_ms: float) -> None:
+        with self._lock:
+            self.con.execute(
+                "UPDATE detections SET detection_latency_ms = ? WHERE agent_id = ? AND step = ?",
+                [latency_ms, agent_id, step],
+            )
 
     def export_csv(self, outdir: str) -> list[str]:
         """Dump the tables as CSV files."""

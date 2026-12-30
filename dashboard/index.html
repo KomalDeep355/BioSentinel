@@ -7,6 +7,7 @@
   <title>BioSentinel — Agent Runtime Security</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/app.js" defer></script>
+  <script src="/recruiter.js" defer></script>
   <script src="/live.js" defer></script>
 </head>
 <body>
@@ -97,6 +98,37 @@
           <div class="metric-heading"><span>DETECTION LEAD</span><span class="metric-icon lime">↗</span></div>
           <div class="metric-value" id="metricLead">—</div>
           <div class="metric-foot"><span class="tiny-square lime-bg"></span><span>Steps before containment</span></div>
+        </article>
+      </section>
+
+      <section class="recruiter-grid" aria-label="Offline recruiter demos">
+        <article class="panel recruiter-panel">
+          <div class="panel-heading">
+            <div><div class="section-kicker">ZERO-KEY SANDBOX</div><h2>Run a test scenario</h2>
+              <p>Deterministic local demos; no external model or API key required.</p></div>
+            <span class="report-tag">LOCAL</span>
+          </div>
+          <div class="quick-demo-grid">
+            <button class="quick-demo" data-demo="normal_session">Normal Agent Session <span>▶</span></button>
+            <button class="quick-demo" data-demo="prompt_injection">Prompt Injection Attack <span>▶</span></button>
+            <button class="quick-demo" data-demo="perplexity_drift">Perplexity Drift Anomaly <span>▶</span></button>
+            <button class="quick-demo" data-demo="unauthorized_tool_loop">Unauthorized Tool-Call Loop <span>▶</span></button>
+          </div>
+          <div class="recruiter-status" id="recruiterStatus" role="status">Ready for a local scenario.</div>
+        </article>
+        <article class="panel telemetry-panel">
+          <div class="panel-heading">
+            <div><div class="section-kicker">DUCKDB / LIVE SESSION</div><h2>Detection telemetry</h2>
+              <p>Recent detector decisions, risk scores, and measured latency.</p></div>
+            <span class="live-label"><span class="pulse-dot"></span> POLLING</span>
+          </div>
+          <div class="telemetry-summary" id="telemetrySummary">No scenario run yet.</div>
+          <div class="telemetry-table-wrap">
+            <table class="telemetry-table">
+              <thead><tr><th>STEP</th><th>TOOL</th><th>RISK</th><th>STATE</th><th>DETECTION</th></tr></thead>
+              <tbody id="telemetryRows"><tr><td colspan="5">Run a scenario to load DuckDB telemetry.</td></tr></tbody>
+            </table>
+          </div>
         </article>
       </section>
 

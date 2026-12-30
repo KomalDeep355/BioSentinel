@@ -2,6 +2,8 @@
 from __future__ import annotations
 import os
 import json
+import logging
+import time
 from dataclasses import dataclass
 from typing import Optional
 
@@ -18,6 +20,8 @@ from .models import AgentEvent, Verdict
 from .profile_memory import ProfileMemory
 from .risk import RiskAdjuster
 from .store import Store
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -55,7 +59,14 @@ class Sentinel:
         return self.state.get(agent_id, AgentState()).state != "QUARANTINED"
 
     def ingest(self, ev: AgentEvent) -> Verdict:
+        started_ns = time.perf_counter_ns()
         v = self._ingest(ev)
+        v.detection_latency_ms = (time.perf_counter_ns() - started_ns) / 1_000_000
+        self.store.set_detection_latency(ev.agent_id, ev.step, v.detection_latency_ms)
+        logger.info(
+            "detection_latency_ms=%.6f agent_id=%s step=%d state=%s",
+            v.detection_latency_ms, ev.agent_id, ev.step, v.state,
+        )
         self._announce(ev, v)
         return v
 
@@ -146,4 +157,5 @@ class Sentinel:
             "latency_ms": ev.latency_ms, "volatility": vol})
         s.insert("detections", {
             "agent_id": ev.agent_id, "step": ev.step, "score": score, "cusum": cusum,
-            "multiplier": mult, "state": state, "signals": json.dumps(signals)})
+            "multiplier": mult, "state": state, "signals": json.dumps(signals),
+            "detection_latency_ms": 0.0})

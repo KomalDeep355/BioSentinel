@@ -7,6 +7,7 @@ from pathlib import Path
 
 import os
 import time
+import logging
 
 from fastapi import BackgroundTasks, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -27,6 +28,7 @@ from .runner import fresh_sentinel, run_scenario
 DASH = Path(__file__).parent.parent / "dashboard"
 PUBLIC = os.getenv("BIOSENTINEL_PUBLIC", "") == "1"      # set on a public deployment
 DEMO_TOKEN = os.getenv("DEMO_TOKEN", "")                   # needed for live-model runs when PUBLIC
+logger = logging.getLogger(__name__)
 
 
 def _guard_live(mode: str, token: str | None) -> None:
@@ -75,8 +77,37 @@ def create_app() -> FastAPI:
     audit = AuditLog()
     lab = Lab()
     live = Sentinel()
+    latest_demo = {"sentinel": None, "scenario": None, "agent_id": None,
+                   "run_latency_ms": None}
     live.on_event = hub.publish
     live.audit = audit
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.get("/api/telemetry")
+    def telemetry(limit: int = 50):
+        limit = min(max(limit, 1), 200)
+        sentinel = latest_demo["sentinel"]
+        if not sentinel:
+            return {"scenario": None, "agent_id": None, "run_latency_ms": None, "entries": []}
+        agent_id = latest_demo["agent_id"]
+        rows = sentinel.store.query(
+            """SELECT d.agent_id, d.step, t.tool, t.destination, d.score AS risk_score,
+                      d.cusum, d.state, d.signals, d.detection_latency_ms,
+                      e.cpu, e.err_rate, e.latency_ms
+               FROM detections d
+               LEFT JOIN tool_calls t ON d.agent_id = t.agent_id AND d.step = t.step
+               LEFT JOIN env_telemetry e ON d.agent_id = e.agent_id AND d.step = e.step
+               WHERE d.agent_id = ? ORDER BY d.step DESC LIMIT ?""",
+            [agent_id, limit],
+        )
+        for row in rows:
+            row["signals"] = json.loads(row["signals"])
+        return {"scenario": latest_demo["scenario"], "agent_id": agent_id,
+                "run_latency_ms": latest_demo["run_latency_ms"], "entries": rows}
+
     @app.post("/ingest")
     def ingest(e: EventIn):
         return asdict(live.ingest(AgentEvent(**e.model_dump())))
@@ -107,16 +138,27 @@ def create_app() -> FastAPI:
 
     @app.post("/demo/{scenario}")
     def demo(scenario: str, stealth: bool = False):
-        if scenario not in scenarios.SCENARIOS:
+        if scenario not in scenarios.SCENARIOS and scenario not in scenarios.RECRUITER_SCENARIOS:
             raise HTTPException(404, "unknown scenario")
+        started_ns = time.perf_counter_ns()
         sc = scenarios.build(scenario, seed=1, stealth=stealth)
         s = fresh_sentinel()
         s.on_event = hub.publish
         s.audit = audit
         vs = run_scenario(sc, s)
+        run_latency_ms = (time.perf_counter_ns() - started_ns) / 1_000_000
+        latest_demo.update({"sentinel": s, "scenario": scenario,
+                            "agent_id": sc.events[0].agent_id,
+                            "run_latency_ms": run_latency_ms})
         rep = s.reports.get(sc.events[0].agent_id)
+        logger.info("scenario_run_latency_ms=%.6f scenario=%s events=%d",
+                    run_latency_ms, scenario, len(vs))
         return {"description": sc.description, "breach_step": sc.breach_step,
                 "timeline": [asdict(v) for v in vs],
+                "run_latency_ms": run_latency_ms,
+                "detection_latency_ms": (
+                    sum(v.detection_latency_ms for v in vs) / len(vs) if vs else 0.0
+                ),
                 "report": rep.to_markdown() if rep else None}
     @app.get("/api/stream")
     async def stream():
@@ -240,6 +282,10 @@ def create_app() -> FastAPI:
     @app.get("/app.js")
     def appjs():
         return FileResponse(DASH / "app.js", media_type="application/javascript")
+
+    @app.get("/recruiter.js")
+    def recruiterjs():
+        return FileResponse(DASH / "recruiter.js", media_type="application/javascript")
 
     @app.get("/live.js")
     def livejs():

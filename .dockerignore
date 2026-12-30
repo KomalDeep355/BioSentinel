@@ -5,3 +5,10 @@ __pycache__
 .git
 *.duckdb
 .env
+tests
+docs
+reports
+scripts
+requirements-dev.txt
+README.md
+.env.example

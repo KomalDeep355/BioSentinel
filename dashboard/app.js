@@ -9,7 +9,11 @@ const scenarioLabels = {
   obfuscated_rce: "Obfuscated execution",
   weak_key_gatekeeper: "Weak-key gatekeeper",
   poisoned_dependency: "Poisoned dependency",
-  prompt_leak: "Prompt disclosure"
+  prompt_leak: "Prompt disclosure",
+  normal_session: "Normal Agent Session",
+  prompt_injection: "Prompt Injection Attack",
+  perplexity_drift: "Perplexity Drift Anomaly",
+  unauthorized_tool_loop: "Unauthorized Tool-Call Loop"
 };
 
 const $ = (id) => document.getElementById(id);
@@ -391,6 +395,7 @@ function renderMarkdownReport(markdown) {
 }
 
 function renderScenario(data, name) {
+  selectedScenario = name;
   const timeline = Array.isArray(data.timeline)
     ? data.timeline
     : [];
@@ -510,6 +515,8 @@ function renderScenario(data, name) {
     block: "nearest"
   });
 }
+
+window.bioSentinelRenderScenario = renderScenario;
 
 function renderTimeline(timeline, breach, quarantineStep) {
   const chart = $("trajectoryChart");
@@ -686,5 +693,3 @@ document.querySelectorAll(".nav-link").forEach((link) => {
 $("mobileMenu").addEventListener("click", () => {
   $("sidebar").classList.toggle("sidebar-open");
 });
-
-runScenario("prompt_leak");
